@@ -1,0 +1,27 @@
+# Model file (too large for GitHub — download separately)
+*.h5
+*.hdf5
+
+# Auto-generated files
+emotion_log.csv
+speech_log.csv
+screenshots/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Virtual environment
+venv/
+env/
+.venv/
+
+# VS Code
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db

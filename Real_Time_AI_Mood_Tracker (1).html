@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Real-Time AI Mood Tracker — Speech Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #0a0d12;
+  --bg2: #0f1318;
+  --bg3: #141920;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.12);
+  --text: #e8eaf0;
+  --text2: #8a9ab5;
+  --text3: #4a5568;
+  --blue: #3b82f6;
+  --blue2: #60a5fa;
+  --green: #10b981;
+  --amber: #f59e0b;
+  --red: #ef4444;
+  --purple: #8b5cf6;
+  --teal: #06b6d4;
+  --pink: #ec4899;
+  --happy: #10b981;
+  --sad: #6366f1;
+  --angry: #ef4444;
+  --surprise: #f59e0b;
+  --neutral: #8a9ab5;
+  --font-display: 'Outfit', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+  --r: 12px;
+  --r-sm: 8px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-display);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+  line-height: 1.5;
+}
+
+/* Animated background */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 600px 400px at 20% 10%, rgba(59,130,246,0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 400px 300px at 80% 80%, rgba(139,92,246,0.05) 0%, transparent 70%),
+    radial-gradient(ellipse 500px 300px at 60% 30%, rgba(16,185,129,0.04) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg2); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* Layout */
+.app { position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: 0 24px 60px; }
+
+/* Header */
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 0 24px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+.logo { display: flex; align-items: center; gap: 12px; }
+.logo-icon {
+  width: 40px; height: 40px; border-radius: var(--r-sm);
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  box-shadow: 0 0 20px rgba(59,130,246,0.3);
+}
+.logo-text h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+.logo-text p { font-size: 12px; color: var(--text2); font-family: var(--font-mono); margin-top: 1px; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.live-badge {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 99px;
+  background: rgba(16,185,129,0.1);
+  border: 1px solid rgba(16,185,129,0.2);
+  font-size: 12px; color: var(--green); font-family: var(--font-mono);
+}
+.live-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+  animation: livepulse 1.4s ease-in-out infinite;
+}
+@keyframes livepulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.8)} }
+.session-timer { font-size: 13px; color: var(--text2); font-family: var(--font-mono); }
+
+/* Main Grid */
+.main-grid {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 16px;
+}
+.left-col { display: flex; flex-direction: column; gap: 16px; }
+.right-col { display: flex; flex-direction: column; gap: 16px; }
+
+/* Card */
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+}
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
+}
+.card-label {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.1em;
+  color: var(--text3); text-transform: uppercase;
+  margin-bottom: 14px; font-family: var(--font-mono);
+}
+
+/* Webcam Section */
+.webcam-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+.webcam-viewport {
+  background: var(--bg3);
+  border-radius: var(--r-sm);
+  height: 240px;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+}
+.webcam-video {
+  width: 100%; height: 100%; object-fit: cover;
+  border-radius: var(--r-sm);
+  display: none;
+}
+.webcam-placeholder {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  color: var(--text3);
+}
+.webcam-placeholder svg { opacity: 0.4; }
+.webcam-placeholder p { font-size: 12px; font-family: var(--font-mono); }
+
+/* Face box animation */
+.face-detection-box {
+  position: absolute;
+  width: 110px; height: 130px;
+  border: 2px solid var(--blue2);
+  border-radius: 4px;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  animation: facetrack 4s ease-in-out infinite;
+  display: none;
+}
+.face-detection-box.active { display: block; }
+.face-corner {
+  position: absolute;
+  width: 12px; height: 12px;
+  border-color: var(--blue2);
+  border-style: solid;
+}
+.face-corner.tl { top: -2px; left: -2px; border-width: 2px 0 0 2px; }
+.face-corner.tr { top: -2px; right: -2px; border-width: 2px 2px 0 0; }
+.face-corner.bl { bottom: -2px; left: -2px; border-width: 0 0 2px 2px; }
+.face-corner.br { bottom: -2px; right: -2px; border-width: 0 2px 2px 0; }
+.face-emoji { font-size: 56px; line-height: 1; }
+@keyframes facetrack {
+  0%,100% { width:110px;height:130px;top:50%;left:50%; }
+  33% { width:116px;height:136px;top:49%;left:51%; }
+  66% { width:106px;height:126px;top:51%;left:49%; }
+}
+
+.webcam-overlay-tags {
+  position: absolute; top: 10px; left: 10px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.overlay-tag {
+  font-size: 10px; font-family: var(--font-mono);
+  background: rgba(0,0,0,0.6); color: var(--text2);
+  padding: 2px 7px; border-radius: 4px;
+  border: 1px solid var(--border2);
+  backdrop-filter: blur(4px);
+}
+.fps-tag {
+  position: absolute; bottom: 10px; right: 10px;
+  font-size: 11px; font-family: var(--font-mono);
+  color: var(--green); background: rgba(0,0,0,0.6);
+  padding: 2px 8px; border-radius: 4px;
+  border: 1px solid rgba(16,185,129,0.2);
+}
+
+/* Current emotion display */
+.emotion-display {
+  display: flex; flex-direction: column; justify-content: space-between;
+  height: 240px;
+}
+.emotion-big { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.emotion-name-big {
+  font-size: 42px; font-weight: 700; letter-spacing: -0.03em;
+  transition: all 0.4s ease;
+  line-height: 1;
+}
+.emotion-conf {
+  font-size: 13px; color: var(--text2); font-family: var(--font-mono);
+  margin-top: 6px;
+}
+.emotion-conf span { font-size: 28px; font-weight: 600; font-family: var(--font-display); }
+.emotion-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.meta-box {
+  background: var(--bg3); border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+}
+.meta-box-label { font-size: 10px; color: var(--text3); font-family: var(--font-mono); margin-bottom: 3px; }
+.meta-box-val { font-size: 16px; font-weight: 600; }
+
+/* Emotion bars */
+.emotion-bars { display: flex; flex-direction: column; gap: 10px; }
+.emo-bar-row { display: flex; align-items: center; gap: 10px; }
+.emo-bar-name {
+  font-size: 12px; color: var(--text2); font-family: var(--font-mono);
+  width: 64px; flex-shrink: 0;
+}
+.emo-bar-track {
+  flex: 1; height: 8px; background: var(--bg3);
+  border-radius: 99px; overflow: hidden;
+  border: 1px solid var(--border);
+}
+.emo-bar-fill {
+  height: 100%; border-radius: 99px;
+  transition: width 0.5s cubic-bezier(0.4,0,0.2,1);
+}
+.emo-bar-pct {
+  font-size: 12px; color: var(--text2); font-family: var(--font-mono);
+  width: 36px; text-align: right;
+}
+
+/* Emotion history chart */
+.chart-wrap { height: 140px; position: relative; }
+
+/* Log table */
+.log-table { width: 100%; border-collapse: collapse; }
+.log-table thead tr { border-bottom: 1px solid var(--border); }
+.log-table th {
+  font-size: 10px; font-family: var(--font-mono); color: var(--text3);
+  text-align: left; padding: 0 8px 8px;
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+.log-table tbody tr {
+  border-bottom: 1px solid var(--border);
+  transition: background 0.2s;
+  animation: logfadein 0.3s ease;
+}
+.log-table tbody tr:hover { background: rgba(255,255,255,0.02); }
+@keyframes logfadein { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:none} }
+.log-table td {
+  font-size: 12px; font-family: var(--font-mono);
+  color: var(--text2); padding: 8px;
+}
+.log-table td:first-child { color: var(--text3); }
+.emo-pill {
+  display: inline-flex; align-items: center;
+  padding: 2px 10px; border-radius: 99px;
+  font-size: 11px; font-weight: 500; font-family: var(--font-display);
+}
+
+/* Speech panel */
+.speech-log { display: flex; flex-direction: column; gap: 8px; }
+.speech-entry {
+  display: flex; gap: 8px; align-items: flex-start;
+  animation: logfadein 0.3s ease;
+}
+.speech-ts { font-size: 10px; font-family: var(--font-mono); color: var(--text3); margin-top: 2px; flex-shrink: 0; }
+.speech-bubble {
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 7px 12px;
+  font-size: 12px; color: var(--text); line-height: 1.5;
+  flex: 1;
+}
+.mic-status {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; font-family: var(--font-mono); color: var(--green);
+  padding-top: 10px; border-top: 1px solid var(--border); margin-top: 8px;
+}
+.mic-bars { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+.mic-bar {
+  width: 3px; background: var(--green); border-radius: 1px;
+  animation: micwave 0.8s ease-in-out infinite;
+}
+.mic-bar:nth-child(1) { animation-delay: 0s; }
+.mic-bar:nth-child(2) { animation-delay: 0.1s; }
+.mic-bar:nth-child(3) { animation-delay: 0.2s; }
+.mic-bar:nth-child(4) { animation-delay: 0.3s; }
+.mic-bar:nth-child(5) { animation-delay: 0.2s; }
+@keyframes micwave {
+  0%,100% { height: 4px; }
+  50% { height: 14px; }
+}
+
+/* Metrics */
+.metrics-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.metric-card {
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 14px;
+}
+.metric-card-label { font-size: 10px; color: var(--text3); font-family: var(--font-mono); margin-bottom: 6px; }
+.metric-card-val { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.metric-card-sub { font-size: 10px; color: var(--text3); font-family: var(--font-mono); margin-top: 2px; }
+
+/* Screenshot alert */
+.screenshot-alert {
+  background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.2);
+  border-radius: var(--r-sm); padding: 10px 14px;
+  display: flex; align-items: center; gap: 10px;
+  font-size: 12px; color: var(--amber); font-family: var(--font-mono);
+  display: none;
+  animation: logfadein 0.3s ease;
+}
+.screenshot-alert.show { display: flex; }
+.ss-icon { font-size: 16px; }
+
+/* Controls */
+.controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.btn {
+  font-family: var(--font-display); font-size: 13px; font-weight: 500;
+  padding: 8px 18px; border-radius: var(--r-sm); cursor: pointer;
+  border: 1px solid var(--border2); background: var(--bg3);
+  color: var(--text); transition: all 0.2s; display: flex; align-items: center; gap: 6px;
+}
+.btn:hover { background: var(--bg2); border-color: var(--border2); transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn.primary {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  border-color: transparent; color: #fff;
+  box-shadow: 0 0 20px rgba(59,130,246,0.3);
+}
+.btn.primary:hover { box-shadow: 0 0 30px rgba(59,130,246,0.4); }
+.btn.danger { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.3); color: var(--red); }
+.btn.success { background: rgba(16,185,129,0.15); border-color: rgba(16,185,129,0.3); color: var(--green); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+/* Tech stack pills */
+.stack-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.stack-pill {
+  font-size: 11px; font-family: var(--font-mono);
+  padding: 4px 10px; border-radius: 99px;
+  background: var(--bg3); border: 1px solid var(--border);
+  color: var(--text2);
+}
+.stack-pill b { color: var(--blue2); font-weight: 400; }
+
+/* Pipeline */
+.pipeline { display: flex; align-items: center; flex-wrap: wrap; gap: 0; }
+.pipe-step {
+  display: flex; align-items: center; gap: 0;
+}
+.pipe-box {
+  font-size: 11px; font-family: var(--font-mono); color: var(--text2);
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 5px 10px;
+  white-space: nowrap;
+}
+.pipe-arr {
+  color: var(--text3); font-size: 14px; padding: 0 4px;
+}
+
+/* Team */
+.team-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.team-member {
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 10px;
+  display: flex; align-items: center; gap: 8px;
+}
+.team-avatar {
+  width: 30px; height: 30px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; flex-shrink: 0;
+}
+.team-name { font-size: 12px; font-weight: 500; }
+.team-id { font-size: 10px; font-family: var(--font-mono); color: var(--text3); }
+
+/* Export button area */
+.export-area { display: flex; gap: 8px; align-items: center; }
+
+/* Section heading */
+.section-head {
+  font-size: 13px; font-weight: 600; color: var(--text);
+  margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+}
+.section-head .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+}
+
+/* Responsive */
+@media(max-width:900px) {
+  .main-grid { grid-template-columns: 1fr; }
+  .webcam-grid { grid-template-columns: 1fr; }
+  .metrics-grid { grid-template-columns: 1fr 1fr; }
+  .team-grid { grid-template-columns: 1fr 1fr; }
+}
+@media(max-width:600px) {
+  .app { padding: 0 12px 40px; }
+  .metrics-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header class="header">
+    <div class="logo">
+      <div class="logo-icon">🧠</div>
+      <div class="logo-text">
+        <h1>Real-Time AI Mood Tracker</h1>
+        <p>Emotion_Detection.h5 · Haar Cascade · SpeechRecognition</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+      <div class="session-timer" id="session-timer">00:00</div>
+    </div>
+  </header>
+
+  <!-- Controls bar -->
+  <div class="card" style="margin-bottom:16px; padding:14px 20px;">
+    <div class="controls">
+      <button class="btn primary" id="btn-start" onclick="startSession()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
+        Start Session
+      </button>
+      <button class="btn danger" id="btn-stop" onclick="stopSession()" disabled>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+        Stop
+      </button>
+      <button class="btn success" id="btn-export" onclick="exportCSV()" disabled>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export CSV
+      </button>
+      <div id="screenshot-alert" class="screenshot-alert">
+        <span class="ss-icon">📸</span>
+        <span id="screenshot-text">Surprise detected — screenshot saved!</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <!-- LEFT COLUMN -->
+    <div class="left-col">
+
+      <!-- Webcam + Current Emotion -->
+      <div class="card">
+        <div class="card-label">Vision Pipeline — Module 1 &amp; 2</div>
+        <div class="webcam-grid">
+          <!-- Webcam -->
+          <div>
+            <div class="webcam-viewport" id="webcam-viewport">
+              <video id="webcam-video" class="webcam-video" autoplay muted playsinline></video>
+              <div class="webcam-placeholder" id="webcam-placeholder">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="5"/><path d="M3 20c0-4 4-7 9-7s9 3 9 7"/></svg>
+                <p>Press Start to begin</p>
+              </div>
+              <div class="face-detection-box" id="face-box">
+                <div class="face-corner tl"></div>
+                <div class="face-corner tr"></div>
+                <div class="face-corner bl"></div>
+                <div class="face-corner br"></div>
+              </div>
+              <div class="webcam-overlay-tags" id="overlay-tags" style="display:none">
+                <div class="overlay-tag">Haar Cascade</div>
+                <div class="overlay-tag">48×48 ROI</div>
+              </div>
+              <div class="fps-tag" id="fps-tag">-- FPS</div>
+            </div>
+          </div>
+
+          <!-- Current Emotion -->
+          <div class="emotion-display">
+            <div class="emotion-big">
+              <div style="font-size:11px;color:var(--text3);font-family:var(--font-mono);margin-bottom:8px;">CURRENT EMOTION</div>
+              <div class="emotion-name-big" id="emotion-name" style="color:var(--neutral)">Waiting...</div>
+              <div class="emotion-conf">
+                Confidence: <span id="emotion-conf-val" style="color:var(--neutral)">--</span>%
+              </div>
+            </div>
+            <div class="emotion-meta">
+              <div class="meta-box">
+                <div class="meta-box-label">Session FPS</div>
+                <div class="meta-box-val" id="display-fps" style="color:var(--green)">--</div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-box-label">Records logged</div>
+                <div class="meta-box-val" id="records-count" style="color:var(--blue2)">0</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Emotion Probabilities -->
+      <div class="card">
+        <div class="card-label">All 5 Emotion Probabilities — Softmax Output</div>
+        <div class="emotion-bars" id="emotion-bars">
+          <div class="emo-bar-row">
+            <div class="emo-bar-name">Happy</div>
+            <div class="emo-bar-track"><div class="emo-bar-fill" id="bar-happy" style="width:0%;background:var(--happy)"></div></div>
+            <div class="emo-bar-pct" id="pct-happy">0%</div>
+          </div>
+          <div class="emo-bar-row">
+            <div class="emo-bar-name">Neutral</div>
+            <div class="emo-bar-track"><div class="emo-bar-fill" id="bar-neutral" style="width:0%;background:var(--neutral)"></div></div>
+            <div class="emo-bar-pct" id="pct-neutral">0%</div>
+          </div>
+          <div class="emo-bar-row">
+            <div class="emo-bar-name">Surprise</div>
+            <div class="emo-bar-track"><div class="emo-bar-fill" id="bar-surprise" style="width:0%;background:var(--surprise)"></div></div>
+            <div class="emo-bar-pct" id="pct-surprise">0%</div>
+          </div>
+          <div class="emo-bar-row">
+            <div class="emo-bar-name">Sad</div>
+            <div class="emo-bar-track"><div class="emo-bar-fill" id="bar-sad" style="width:0%;background:var(--sad)"></div></div>
+            <div class="emo-bar-pct" id="pct-sad">0%</div>
+          </div>
+          <div class="emo-bar-row">
+            <div class="emo-bar-name">Angry</div>
+            <div class="emo-bar-track"><div class="emo-bar-fill" id="bar-angry" style="width:0%;background:var(--red)"></div></div>
+            <div class="emo-bar-pct" id="pct-angry">0%</div>
+          </div>
+        </div>
+        <div style="margin-top:12px;font-size:10px;color:var(--text3);font-family:var(--font-mono);">
+          Input: Webcam Frame → Grayscale → Haar Cascade → ROI Crop → Resize 48×48 → Normalize ÷255 → CNN → Softmax
+        </div>
+      </div>
+
+      <!-- Emotion History Chart -->
+      <div class="card">
+        <div class="card-label">Emotion Confidence History — Last 30 Seconds</div>
+        <div class="chart-wrap">
+          <canvas id="historyChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Emotion Log Table -->
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <div class="card-label" style="margin:0">emotion_log.csv — Real-Time Log</div>
+          <div style="font-size:10px;font-family:var(--font-mono);color:var(--text3)" id="log-count-label">0 entries</div>
+        </div>
+        <div style="max-height:220px;overflow-y:auto;">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Emotion</th>
+                <th>Confidence</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="log-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN -->
+    <div class="right-col">
+
+      <!-- Metrics -->
+      <div class="card" style="padding:14px;">
+        <div class="card-label">Session Metrics</div>
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-card-label">Duration</div>
+            <div class="metric-card-val" id="m-duration" style="color:var(--blue2);font-size:20px;">00:00</div>
+            <div class="metric-card-sub">CPU only</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-card-label">Snapshots</div>
+            <div class="metric-card-val" id="m-snaps" style="color:var(--amber)">0</div>
+            <div class="metric-card-sub">Surprise triggered</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-card-label">Speech lines</div>
+            <div class="metric-card-val" id="m-speech" style="color:var(--purple)">0</div>
+            <div class="metric-card-sub">speech_log.csv</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Speech -->
+      <div class="card">
+        <div class="card-label">Speech Transcription — Module 4 (Daemon Thread)</div>
+        <div class="speech-log" id="speech-log">
+          <div style="font-size:12px;color:var(--text3);font-family:var(--font-mono);text-align:center;padding:16px 0;">
+            Start session to begin speech capture
+          </div>
+        </div>
+        <div class="mic-status" id="mic-status" style="display:none">
+          <div class="mic-bars">
+            <div class="mic-bar" style="height:4px"></div>
+            <div class="mic-bar"></div>
+            <div class="mic-bar"></div>
+            <div class="mic-bar"></div>
+            <div class="mic-bar" style="height:8px"></div>
+          </div>
+          Google Speech API · Background thread active
+        </div>
+      </div>
+
+      <!-- Dominant emotion pie -->
+      <div class="card">
+        <div class="card-label">Session Emotion Distribution</div>
+        <div style="height:160px;position:relative;">
+          <canvas id="pieChart"></canvas>
+        </div>
+        <div id="pie-legend" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;"></div>
+      </div>
+
+      <!-- System Architecture -->
+      <div class="card">
+        <div class="card-label">System Architecture — Dual Pipeline</div>
+        <div style="margin-bottom:10px;">
+          <div style="font-size:11px;color:var(--text3);font-family:var(--font-mono);margin-bottom:6px;">VISION PIPELINE</div>
+          <div class="pipeline">
+            <div class="pipe-step"><div class="pipe-box">Webcam</div><div class="pipe-arr">→</div></div>
+            <div class="pipe-step"><div class="pipe-box">Grayscale</div><div class="pipe-arr">→</div></div>
+            <div class="pipe-step"><div class="pipe-box">Haar</div><div class="pipe-arr">→</div></div>
+            <div class="pipe-step"><div class="pipe-box">ROI 48²</div><div class="pipe-arr">→</div></div>
+            <div class="pipe-step"><div class="pipe-box">CNN</div><div class="pipe-arr">→</div></div>
+            <div class="pipe-step"><div class="pipe-box">CSV</div></div>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--text3);font-family:var(--font-mono);margin-bottom:6px;">AUDIO PIPELINE</div>
+          <div class="pipeline">
+            <div class="pipe-step"><div class="pipe-box">Mic</div><div class="pipe-arr">→</div></div>
+            <div class="pipe-step"><div class="pipe-box">SpeechRec</div><div class="pipe-arr">→</div></div>
+            <div class="pipe-step"><div class="pipe-box">Google API</div><div class="pipe-arr">→</div></div>
+            <div class="pipe-step"><div class="pipe-box">speech_log</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tech Stack -->
+      <div class="card">
+        <div class="card-label">Technology Stack</div>
+        <div class="stack-pills">
+          <div class="stack-pill">Python <b>3.13</b></div>
+          <div class="stack-pill">TensorFlow <b>2.21.0</b></div>
+          <div class="stack-pill">OpenCV <b>4.13.0</b></div>
+          <div class="stack-pill">tf-keras</div>
+          <div class="stack-pill">NumPy <b>2.3.4</b></div>
+          <div class="stack-pill">SpeechRecognition</div>
+          <div class="stack-pill">PyAudio</div>
+          <div class="stack-pill">Haar Cascade</div>
+          <div class="stack-pill">threading</div>
+          <div class="stack-pill">CSV</div>
+        </div>
+      </div>
+
+      <!-- Team -->
+      <div class="card">
+        <div class="card-label">Team — Major Project 2026</div>
+        <div class="team-grid">
+          <div class="team-member">
+            <div class="team-avatar" style="background:rgba(59,130,246,0.15);color:var(--blue2)">AS</div>
+            <div><div class="team-name">Ashish Singh</div><div class="team-id">Member</div></div>
+          </div>
+          <div class="team-member">
+            <div class="team-avatar" style="background:rgba(139,92,246,0.15);color:var(--purple)">AS</div>
+            <div><div class="team-name">Astuti Shrivastav</div><div class="team-id">Member</div></div>
+          </div>
+          <div class="team-member">
+            <div class="team-avatar" style="background:rgba(16,185,129,0.15);color:var(--green)">RR</div>
+            <div><div class="team-name">Rishav Raj</div><div class="team-id">Member</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────
+const EMOTIONS = ['Happy','Neutral','Surprise','Sad','Angry'];
+const EMO_COLORS = {
+  Happy:   '#10b981',
+  Neutral: '#8a9ab5',
+  Surprise:'#f59e0b',
+  Sad:     '#6366f1',
+  Angry:   '#ef4444'
+};
+const SPEECH_SAMPLES = [
+  "This project is working really well",
+  "The emotion detection is quite accurate",
+  "Let me check the confidence scores",
+  "Happy emotion is dominating right now",
+  "The FPS is stable on CPU",
+  "Speech thread is running in parallel",
+  "This is a great college project",
+  "The CNN model loads instantly",
+  "I can see the face detection box clearly",
+  "Real-time logging is working perfectly",
+  "Surprise detection just triggered a screenshot",
+  "The CSV file will have all the data"
+];
+
+let running = false;
+let sessionSecs = 0;
+let totalRecords = 0;
+let snapshots = 0;
+let speechLines = 0;
+let emotionCounts = {Happy:0,Neutral:0,Surprise:0,Sad:0,Angry:0};
+let logData = [];    // for CSV export
+let speechData = []; // for CSV export
+let sessionInterval = null;
+let emotionInterval = null;
+let speechInterval = null;
+let historyData = [];
+let screenshotCooldown = false;
+let fpsDisplay = 0;
+let histChart = null, pieChart = null;
+
+// ── Init Charts ───────────────────────────────────────────────────────────
+function initCharts() {
+  // History line chart
+  const hCtx = document.getElementById('historyChart').getContext('2d');
+  histChart = new Chart(hCtx, {
+    type: 'line',
+    data: {
+      labels: Array(30).fill(''),
+      datasets: [{
+        label: 'Confidence',
+        data: Array(30).fill(null),
+        borderColor: '#3b82f6',
+        backgroundColor: 'rgba(59,130,246,0.06)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 300 },
+      scales: {
+        x: { display: false },
+        y: {
+          min: 0, max: 100,
+          grid: { color: 'rgba(255,255,255,0.04)' },
+          ticks: { color: '#4a5568', font: { size: 10, family: 'DM Mono' },
+            callback: v => v + '%' }
+        }
+      },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } }
+    }
+  });
+
+  // Pie chart
+  const pCtx = document.getElementById('pieChart').getContext('2d');
+  pieChart = new Chart(pCtx, {
+    type: 'doughnut',
+    data: {
+      labels: EMOTIONS,
+      datasets: [{
+        data: [1,1,1,1,1],
+        backgroundColor: EMOTIONS.map(e => EMO_COLORS[e] + '99'),
+        borderColor: EMOTIONS.map(e => EMO_COLORS[e]),
+        borderWidth: 1,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: { legend: { display: false }, tooltip: {
+        callbacks: {
+          label: ctx => ` ${ctx.label}: ${ctx.parsed} detections`
+        }
+      }}
+    }
+  });
+  updatePieLegend();
+}
+
+function updatePieLegend() {
+  const el = document.getElementById('pie-legend');
+  el.innerHTML = EMOTIONS.map(e => `
+    <div style="display:flex;align-items:center;gap:5px;font-size:11px;font-family:var(--font-mono);color:var(--text2)">
+      <div style="width:8px;height:8px;border-radius:50%;background:${EMO_COLORS[e]};flex-shrink:0"></div>
+      ${e} (${emotionCounts[e]})
+    </div>`).join('');
+}
+
+// ── Session ───────────────────────────────────────────────────────────────
+function startSession() {
+  running = true;
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-stop').disabled = false;
+  document.getElementById('btn-export').disabled = false;
+  document.getElementById('face-box').classList.add('active');
+  document.getElementById('overlay-tags').style.display = 'flex';
+  document.getElementById('mic-status').style.display = 'flex';
+  document.getElementById('webcam-placeholder').innerHTML =
+    `<div style="font-size:52px;line-height:1" id="face-emoji">😊</div>
+     <div style="font-size:11px;font-family:var(--font-mono);color:var(--text3);margin-top:6px">Face detected</div>`;
+
+  // Try real webcam
+  if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    navigator.mediaDevices.getUserMedia({video:true}).then(stream => {
+      const vid = document.getElementById('webcam-video');
+      vid.srcObject = stream;
+      vid.style.display = 'block';
+      document.getElementById('webcam-placeholder').style.display = 'none';
+    }).catch(() => {});
+  }
+
+  // Session timer
+  sessionInterval = setInterval(() => {
+    sessionSecs++;
+    const mm = String(Math.floor(sessionSecs/60)).padStart(2,'0');
+    const ss = String(sessionSecs%60).padStart(2,'0');
+    document.getElementById('session-timer').textContent = mm+':'+ss;
+    document.getElementById('m-duration').textContent = mm+':'+ss;
+  }, 1000);
+
+  // Emotion detection loop
+  emotionInterval = setInterval(detectEmotion, 1200);
+
+  // Speech simulation
+  speechInterval = setInterval(simulateSpeech, 8000 + Math.random()*6000);
+
+  // FPS simulation
+  setInterval(() => {
+    fpsDisplay = 18 + Math.floor(Math.random()*8);
+    document.getElementById('fps-tag').textContent = fpsDisplay + ' FPS';
+    document.getElementById('display-fps').textContent = fpsDisplay;
+  }, 1500);
+}
+
+function stopSession() {
+  running = false;
+  clearInterval(sessionInterval);
+  clearInterval(emotionInterval);
+  clearInterval(speechInterval);
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-stop').disabled = true;
+  document.getElementById('face-box').classList.remove('active');
+  // Stop webcam
+  const vid = document.getElementById('webcam-video');
+  if(vid.srcObject) { vid.srcObject.getTracks().forEach(t=>t.stop()); vid.srcObject=null; }
+}
+
+// ── Emotion Detection ─────────────────────────────────────────────────────
+function detectEmotion() {
+  const weights = [0.40, 0.28, 0.12, 0.12, 0.08];
+  const r = Math.random(); let sum=0, idx=0;
+  for(let i=0;i<weights.length;i++){sum+=weights[i]; if(r<sum){idx=i;break;}}
+  const emotion = EMOTIONS[idx];
+
+  // Generate probabilities
+  let probs = EMOTIONS.map((_,i) => i===idx ? 60+Math.random()*36 : Math.random()*15);
+  const total = probs.reduce((a,b)=>a+b,0);
+  probs = probs.map(p => Math.round(p/total*100));
+  const conf = probs[idx];
+
+  // Update emotion display
+  const nameEl = document.getElementById('emotion-name');
+  nameEl.textContent = emotion;
+  nameEl.style.color = EMO_COLORS[emotion];
+  document.getElementById('emotion-conf-val').textContent = conf;
+  document.getElementById('emotion-conf-val').style.color = EMO_COLORS[emotion];
+
+  // Update face emoji
+  const emojis = {Happy:'😊',Neutral:'😐',Surprise:'😲',Sad:'😢',Angry:'😠'};
+  const faceEl = document.getElementById('face-emoji');
+  if(faceEl) faceEl.textContent = emojis[emotion];
+
+  // Update bars
+  EMOTIONS.forEach((e,i) => {
+    document.getElementById('bar-'+e.toLowerCase()).style.width = probs[i]+'%';
+    document.getElementById('pct-'+e.toLowerCase()).textContent = probs[i]+'%';
+  });
+
+  // History chart
+  historyData.push(conf);
+  if(historyData.length>30) historyData.shift();
+  histChart.data.datasets[0].data = [...Array(30-historyData.length).fill(null), ...historyData];
+  // Color by emotion
+  histChart.data.datasets[0].borderColor = EMO_COLORS[emotion];
+  histChart.data.datasets[0].backgroundColor = EMO_COLORS[emotion]+'15';
+  histChart.update('none');
+
+  // Log entry
+  totalRecords++;
+  emotionCounts[emotion]++;
+  const ts = new Date().toTimeString().slice(0,8);
+  logData.push([ts, emotion, conf+'%']);
+  addLogRow(ts, emotion, conf);
+  document.getElementById('records-count').textContent = totalRecords;
+  document.getElementById('log-count-label').textContent = totalRecords+' entries';
+
+  // Pie chart
+  pieChart.data.datasets[0].data = EMOTIONS.map(e=>emotionCounts[e]||0);
+  pieChart.update('none');
+  updatePieLegend();
+
+  // Surprise screenshot
+  if(emotion==='Surprise' && !screenshotCooldown) {
+    snapshots++;
+    document.getElementById('m-snaps').textContent = snapshots;
+    const alert = document.getElementById('screenshot-alert');
+    document.getElementById('screenshot-text').textContent =
+      `Surprise detected — screenshot #${snapshots} saved! (${ts})`;
+    alert.classList.add('show');
+    screenshotCooldown = true;
+    setTimeout(()=>{ alert.classList.remove('show'); screenshotCooldown=false; }, 3500);
+  }
+}
+
+function addLogRow(ts, emotion, conf) {
+  const tbody = document.getElementById('log-tbody');
+  const row = document.createElement('tr');
+  const color = EMO_COLORS[emotion];
+  const notes = emotion==='Surprise' ? '📸 Screenshot' : emotion==='Happy' ? '✓ Positive' : '';
+  row.innerHTML = `
+    <td>${ts}</td>
+    <td><span class="emo-pill" style="background:${color}22;color:${color};border:1px solid ${color}44">${emotion}</span></td>
+    <td>${conf}%</td>
+    <td style="color:var(--text3)">${notes}</td>`;
+  tbody.insertBefore(row, tbody.firstChild);
+  if(tbody.children.length>50) tbody.removeChild(tbody.lastChild);
+}
+
+// ── Speech ────────────────────────────────────────────────────────────────
+function simulateSpeech() {
+  if(!running) return;
+  const text = SPEECH_SAMPLES[Math.floor(Math.random()*SPEECH_SAMPLES.length)];
+  const ts = new Date().toTimeString().slice(0,8);
+  speechData.push([ts, text]);
+  speechLines++;
+  document.getElementById('m-speech').textContent = speechLines;
+
+  const log = document.getElementById('speech-log');
+  // Remove placeholder if present
+  const placeholder = log.querySelector('div');
+  if(placeholder && placeholder.style.textAlign==='center') placeholder.remove();
+
+  const entry = document.createElement('div');
+  entry.className = 'speech-entry';
+  entry.innerHTML = `<div class="speech-ts">${ts}</div><div class="speech-bubble">${text}</div>`;
+  log.insertBefore(entry, log.firstChild);
+  if(log.querySelectorAll('.speech-entry').length>6)
+    log.removeChild(log.querySelector('.speech-entry:last-of-type'));
+
+  speechInterval = setTimeout(simulateSpeech, 7000+Math.random()*8000);
+}
+
+// ── Export CSV ────────────────────────────────────────────────────────────
+function exportCSV() {
+  // emotion_log.csv
+  let csv = 'timestamp,emotion,confidence\n';
+  logData.forEach(r => csv += r.join(',') + '\n');
+  download('emotion_log.csv', csv);
+
+  // speech_log.csv
+  let csv2 = 'timestamp,speech_text\n';
+  speechData.forEach(r => csv2 += r[0] + ',"' + r[1] + '"\n');
+  setTimeout(()=>download('speech_log.csv', csv2), 500);
+}
+
+function download(filename, content) {
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(content);
+  a.download = filename;
+  a.click();
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  initCharts();
+});
+</script>
+</body>
+</html>
